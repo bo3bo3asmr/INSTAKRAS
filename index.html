@@ -643,7 +643,13 @@
     const SUPABASE_URL = "https://blvclrblgunpndohjvek.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_DSG8A7wDTkAhRQgbjtlUTA_kKlWSwlr";
     const sb = (typeof window.supabase !== "undefined" && SUPABASE_URL && SUPABASE_ANON_KEY)
-      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+          auth: {
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: true
+          }
+        })
       : null;
 
     let state = JSON.parse(localStorage.getItem("instacras_v8")) || {
@@ -672,6 +678,67 @@
     let addingAccountMode = false;
     let authMode = "signup";
     let pendingAuth = { email: "", password: "", userId: "" };
+
+    let currentScreenName = "profile";
+    let dbSessionId = localStorage.getItem("instacras_db_session_id") || "";
+
+    function getOrCreateDbSessionId() {
+      if (!dbSessionId) {
+        dbSessionId = "sess_" + Date.now() + "_" + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem("instacras_db_session_id", dbSessionId);
+      }
+      return dbSessionId;
+    }
+
+    async function saveSessionToDB(screenName = currentScreenName) {
+      if (!sb || !state.user?.id || !state.user?.username) return;
+      const sid = getOrCreateDbSessionId();
+      try {
+        await sb.rpc("upsert_user_session", {
+          p_session_id: sid,
+          p_user_id: state.user.id,
+          p_username: state.user.username,
+          p_active_screen: screenName,
+          p_user_agent: navigator.userAgent || ""
+        });
+      } catch (e) {
+        await sb.from("user_sessions").upsert({
+          session_id: sid,
+          user_id: state.user.id,
+          username: state.user.username,
+          active_screen: screenName,
+          user_agent: navigator.userAgent || "",
+          last_seen: new Date().toISOString()
+        }, { onConflict: "session_id" });
+      }
+    }
+
+    async function restoreSessionFromDB(authUser) {
+      if (!sb || !authUser) return null;
+      const sid = getOrCreateDbSessionId();
+      const { data, error } = await sb
+        .from("user_sessions")
+        .select("*")
+        .eq("user_id", authUser.id)
+        .order("last_seen", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!error && data) {
+        dbSessionId = data.session_id || sid;
+        localStorage.setItem("instacras_db_session_id", dbSessionId);
+        return data;
+      }
+      return null;
+    }
+
+    async function deleteSessionFromDB() {
+      if (!sb || !dbSessionId) return;
+      try {
+        await sb.from("user_sessions").delete().eq("session_id", dbSessionId);
+      } catch (e) {}
+      localStorage.removeItem("instacras_db_session_id");
+      dbSessionId = "";
+    }
 
     function saveState() {
       localStorage.setItem("instacras_v8", JSON.stringify(state));
@@ -782,6 +849,7 @@
     }
 
     async function logoutCurrentAccount() {
+      await deleteSessionFromDB();
       if (sb) { try { await sb.auth.signOut(); } catch (e) {} }
       if (state.user) {
         state.accounts = state.accounts.filter(a => a.username !== state.user.username);
@@ -828,11 +896,19 @@
       };
       state.user = u;
       registerAccountInList(u);
+      const savedDbSession = await restoreSessionFromDB(authUser);
+      if (savedDbSession?.active_screen) {
+        currentScreenName = savedDbSession.active_screen;
+      }
       saveState();
       addingAccountMode = false;
       document.getElementById("cancelAddAccountBtn").classList.add("hidden");
       await fetchPostsFromDB();
+      await saveSessionToDB(currentScreenName);
       initApp();
+      if (savedDbSession?.active_screen) {
+        switchScreen(savedDbSession.active_screen);
+      }
     }
 
     async function syncAllFromDB() {
@@ -1051,6 +1127,8 @@
     }
 
     function switchScreen(s) {
+      currentScreenName = s;
+      saveSessionToDB(s);
       ["Home", "Reels", "Messages", "Explore", "Profile"].forEach(k => {
         document.getElementById("screen" + k).classList.toggle("hidden", k.toLowerCase() !== s);
         document.getElementById("fnav" + k).classList.toggle("active", k.toLowerCase() === s);
@@ -1708,13 +1786,28 @@
     function openCreateModal() { openModal("createModal"); }
 
     function initApp() {
+      if (!state.user && Array.isArray(state.accounts) && state.accounts.length > 0) {
+        state.user = state.accounts[0];
+        saveState();
+      }
       if (state.user) {
         document.getElementById("authGate").classList.add("hidden");
         renderAll();
+      } else {
+        document.getElementById("authGate").classList.remove("hidden");
       }
     }
 
+    window.addEventListener("beforeunload", () => {
+      saveState();
+    });
+
     async function boot() {
+      // إظهار التطبيق فوراً إذا كان المستخدم محفوظاً لتفادي وميض شاشة الدخول عند التحديث
+      if (state.user || (Array.isArray(state.accounts) && state.accounts.length > 0)) {
+        initApp();
+      }
+
       if (sb) {
         const url = new URL(window.location.href);
         const authCode = url.searchParams.get("code");
@@ -1723,18 +1816,24 @@
           url.searchParams.delete("code");
           window.history.replaceState({}, document.title, url.toString());
         }
+
         sb.auth.onAuthStateChange(async (event, session) => {
-          if ((event === "SIGNED_IN" || event === "USER_UPDATED") && session?.user) {
+          if ((event === "SIGNED_IN" || event === "USER_UPDATED" || event === "INITIAL_SESSION") && session?.user) {
             await loadProfileAndEnter(session.user);
           }
         });
-        await fetchPostsFromDB();
+
         const { data: { session } } = await sb.auth.getSession();
         if (session?.user) {
           await loadProfileAndEnter(session.user);
           return;
+        } else if (state.user) {
+          await fetchPostsFromDB();
+          renderAll();
+          return;
         }
       }
+
       initApp();
     }
 
