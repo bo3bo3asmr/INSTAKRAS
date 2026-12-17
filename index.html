@@ -370,19 +370,20 @@
         </div>
       </div>
 
-      <!-- الخطوة 2: إدخال كود التأكيد المرسل للإيميل -->
+      <!-- الخطوة 2: تأكيد البريد الإلكتروني عبر الرابط المرسل -->
       <div id="authStep2" class="hidden">
-        <h3 style="margin:0 0 6px;font-size:16px;">تأكيد البريد الإلكتروني</h3>
-        <p style="font-size:12.5px;color:var(--muted);margin:0 0 10px;">
-          أرسلنا كود تأكيد مكوّن من 6 أرقام إلى:<br />
-          <b id="otpTargetEmail" style="color:var(--text);"></b>
+        <h3 style="margin:0 0 6px;font-size:16px;">تأكيد البريد الإلكتروني عبر الرابط</h3>
+        <p style="font-size:12.5px;color:var(--muted);margin:0 0 10px;line-height:1.5;">
+          أرسلنا رابط تأكيد إلى بريدك الإلكتروني:<br />
+          <b id="otpTargetEmail" style="color:var(--text);"></b><br />
+          افتح الرابط في نفس المتصفح ليتم تأكيد حسابك تلقائياً، أو اضغط على زر التحقق أدناه بعد فتح الرابط.
         </p>
         <div id="demoOtpBanner" style="background:rgba(0,149,246,0.14);border:1px solid var(--primary);color:var(--text);padding:8px 10px;border-radius:10px;font-size:12px;margin-bottom:12px;">
           وضع التجربة (بدون خادم): كود التأكيد هو <b id="demoOtpCode" style="letter-spacing:2px;color:var(--primary);"></b>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px;">
-          <input id="otpInput" class="input-box" type="text" maxlength="6" placeholder="أدخل الكود (6 أرقام)" style="text-align:center;letter-spacing:4px;font-size:18px;font-weight:700;" />
-          <button class="btn-pri" onclick="verifyOtpStep2()">تأكيد الكود</button>
+          <input id="otpInput" class="input-box hidden" type="text" maxlength="6" placeholder="أدخل الكود (6 أرقام)" style="text-align:center;letter-spacing:4px;font-size:18px;font-weight:700;" />
+          <button class="btn-pri" onclick="verifyOtpStep2()">لقد فتحت الرابط — متابعة</button>
           <button class="btn-dark" onclick="backToStep1()">تغيير البريد الإلكتروني</button>
           <div id="authError2" class="error"></div>
         </div>
@@ -881,8 +882,15 @@
         }
 
         pendingAuth = { email, password: pass, otp: "", userId: data.user?.id || "" };
+        // إذا كان تأكيد البريد معطلاً في Supabase أو تم تسجيل الدخول مباشرة
+        if (data.session?.user) {
+          await loadProfileAndEnter(data.session.user);
+          return;
+        }
+        document.getElementById("otpInput").classList.add("hidden");
         document.getElementById("otpTargetEmail").textContent = email;
         document.getElementById("demoOtpBanner").style.display = "none";
+        document.getElementById("authError2").textContent = "";
         document.getElementById("authStep1").classList.add("hidden");
         document.getElementById("authStep2").classList.remove("hidden");
         return;
@@ -929,25 +937,34 @@
     }
 
     async function verifyOtpStep2() {
-      const code = document.getElementById("otpInput").value.trim();
       const err = document.getElementById("authError2");
       err.textContent = "";
 
       if (sb) {
-        if (!code) return err.textContent = "يرجى إدخال كود التأكيد.";
-        const { data, error } = await sb.auth.verifyOtp({
-          email: pendingAuth.email,
-          token: code,
-          type: "signup"
-        });
-        if (error) return err.textContent = "كود التأكيد غير صحيح أو منتهي الصلاحية.";
-        pendingAuth.userId = data.user?.id || pendingAuth.userId;
-        document.getElementById("authStep2").classList.add("hidden");
-        document.getElementById("authStep3").classList.remove("hidden");
+        // تحقق أولاً من وجود جلسة مفعّلة بعد فتح رابط البريد الإلكتروني
+        const { data: sessData } = await sb.auth.getSession();
+        let activeUser = sessData?.session?.user || null;
+
+        // إذا لم تكن الجلسة مفعّلة بعد، جرّب تسجيل الدخول بالبريد وكلمة المرور
+        if (!activeUser && pendingAuth.email && pendingAuth.password) {
+          const { data: loginData } = await sb.auth.signInWithPassword({
+            email: pendingAuth.email,
+            password: pendingAuth.password
+          });
+          activeUser = loginData?.user || null;
+        }
+
+        if (!activeUser) {
+          return err.textContent = "لم يتم تأكيد الرابط بعد. افتح الرابط الواصل إلى بريدك الإلكتروني أولاً، ثم اضغط متابعة.";
+        }
+
+        pendingAuth.userId = activeUser.id;
+        await loadProfileAndEnter(activeUser);
         return;
       }
 
-      if (code !== pendingAuth.otp) {
+      const code = document.getElementById("otpInput").value.trim();
+      if (code && code !== pendingAuth.otp) {
         return err.textContent = "كود التأكيد غير صحيح، حاول مرة أخرى.";
       }
       document.getElementById("authStep2").classList.add("hidden");
@@ -1287,6 +1304,21 @@
     async function boot() {
       applyBranding();
       if (sb) {
+        // دعم العودة عبر رابط تأكيد البريد الإلكتروني (PKCE code أو hash token)
+        const url = new URL(window.location.href);
+        const authCode = url.searchParams.get("code");
+        if (authCode) {
+          await sb.auth.exchangeCodeForSession(authCode);
+          url.searchParams.delete("code");
+          window.history.replaceState({}, document.title, url.toString());
+        }
+
+        sb.auth.onAuthStateChange(async (event, session) => {
+          if ((event === "SIGNED_IN" || event === "USER_UPDATED") && session?.user) {
+            await loadProfileAndEnter(session.user);
+          }
+        });
+
         await fetchPostsFromDB();
         const { data: { session } } = await sb.auth.getSession();
         if (session?.user) {
