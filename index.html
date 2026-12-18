@@ -309,16 +309,21 @@
         <span class="logo-text">إنستكراس</span>
       </div>
 
-      <!-- الخطوة 1 -->
+      <!-- الخطوة 1: تسجيل الدخول عبر جوجل -->
       <div id="authStep1">
-        <div style="display:flex;gap:8px;background:var(--card);padding:4px;border-radius:12px;margin-bottom:14px;">
-          <button id="tabSignup" class="btn-pri" style="padding:8px;font-size:13px;" onclick="setAuthMode('signup')">إنشاء حساب</button>
-          <button id="tabLogin" class="btn-dark" style="flex:1;padding:8px;font-size:13px;background:transparent;" onclick="setAuthMode('login')">تسجيل الدخول</button>
-        </div>
-        <div style="text-align:right;display:flex;flex-direction:column;gap:10px;">
-          <input id="authEmail" class="input-box" type="email" placeholder="البريد الإلكتروني" />
-          <input id="authPass" class="input-box" type="password" placeholder="كلمة المرور (6 أحرف على الأقل)" />
-          <button id="authSubmitBtn" class="btn-pri" onclick="submitAuthStep1()">متابعة وإرسال رابط التأكيد</button>
+        <p style="font-size:13px;color:var(--muted);margin:0 0 14px;line-height:1.5;">
+          اختر حساب جوجل للمتابعة أو إنشاء حساب جديد في إنستكراس.
+        </p>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <button id="googleAuthBtn" class="btn-pri" style="background:#fff;color:#111;display:flex;align-items:center;justify-content:center;gap:10px;" onclick="signInWithGoogle()">
+            <svg width="20" height="20" viewBox="0 0 24 24">
+              <path fill="#4285F4" d="M23.49 12.27c0-.78-.07-1.54-.2-2.27H12v4.51h6.47c-.28 1.5-1.12 2.77-2.39 3.62v3.01h3.87c2.26-2.08 3.54-5.15 3.54-8.87z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.94-2.91l-3.87-3.01c-1.08.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.1C3.25 21.31 7.31 24 12 24z"/>
+              <path fill="#FBBC05" d="M5.27 15.27A7.19 7.19 0 0 1 4.9 12c0-1.13.2-2.23.37-3.27V5.63H1.27A11.98 11.98 0 0 0 0 12c0 1.93.46 3.76 1.27 5.37l4-2.1z"/>
+              <path fill="#EA4335" d="M12 4.75c1.76 0 3.35.61 4.6 1.8l3.45-3.45C17.94 1.19 15.24 0 12 0 7.31 0 3.25 2.69 1.27 6.63l4 3.1c.95-2.85 3.6-4.96 6.73-4.96z"/>
+            </svg>
+            <span>المتابعة باستخدام Google</span>
+          </button>
           <button id="cancelAddAccountBtn" class="btn-dark hidden" onclick="cancelAddAccount()">إلغاء والعودة لحسابي</button>
           <div id="authError1" class="error"></div>
         </div>
@@ -536,8 +541,8 @@
       <h3 style="margin:0 0 12px;">الحسابات</h3>
       <div id="accountsList"></div>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
-        <button class="btn-pri" onclick="openAddAccountFlow()">+ إضافة حساب</button>
-        <button class="btn-dark" onclick="openLoginAccountFlow()">تسجيل الدخول لحساب آخر</button>
+        <button class="btn-pri" onclick="openAddAccountFlow()">+ إضافة حساب عبر Google</button>
+        <button class="btn-dark" onclick="openLoginAccountFlow()">تبديل حساب Google</button>
         <button class="btn-danger" onclick="logoutCurrentAccount()">تسجيل الخروج</button>
       </div>
     </div>
@@ -878,7 +883,7 @@
 
       if (!profile) {
         pendingAuth.userId = authUser.id;
-        pendingAuth.email = authUser.email;
+        pendingAuth.email = authUser.email || "";
         document.getElementById("authGate").classList.remove("hidden");
         document.getElementById("authStep1").classList.add("hidden");
         document.getElementById("authStep2").classList.add("hidden");
@@ -1028,6 +1033,26 @@
       await syncAllFromDB();
     }
 
+    async function signInWithGoogle() {
+      const err = document.getElementById("authError1");
+      err.textContent = "";
+      if (!sb) {
+        err.textContent = "تعذر تهيئة الاتصال بـ Supabase.";
+        return;
+      }
+      const redirectTo = window.location.origin + window.location.pathname;
+      const { error } = await sb.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo,
+          queryParams: { prompt: "select_account" }
+        }
+      });
+      if (error) {
+        err.textContent = error.message || "تعذر بدء تسجيل الدخول عبر Google.";
+      }
+    }
+
     async function submitAuthStep1() {
       const email = document.getElementById("authEmail").value.trim().toLowerCase();
       const pass = document.getElementById("authPass").value;
@@ -1100,9 +1125,11 @@
           const { data: sessData } = await sb.auth.getUser();
           activeUserId = sessData?.user?.id || "";
         }
+        const { data: currentAuth } = await sb.auth.getUser();
+        const resolvedEmail = pendingAuth.email || currentAuth?.user?.email || `${username}@google.local`;
         const { error } = await sb.from("profiles").insert({
           id: activeUserId,
-          email: pendingAuth.email,
+          email: resolvedEmail,
           username,
           display_name: displayName,
           dob,
