@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>إنستكراس</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0e13;
+      --surface: #12161f;
+      --card: #1b202b;
+      --pill: #202530;
+      --border: #262c38;
+      --text: #f5f5f5;
+      --muted: #9aa4b2;
+      --accent: #ff3040;
+      --primary: #0095f6;
+      --green: #1ed760;
+      --ring: linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow-x: hidden;
+    }
+    .app-shell {
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100vh;
+      background: var(--bg);
+      position: relative;
+      padding-bottom: 88px;
+    }
+    .hidden { display: none !important; }
+    button { font-family: inherit; }
+
+    .icon-btn {
+      background: none; border: none; color: var(--text);
+      padding: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+      position: relative;
+    }
+
+    .top-bar {
+      position: sticky; top: 0; z-index: 30;
+      background: var(--bg);
+      height: 52px; padding: 0 14px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+    .top-username {
+      font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 6px; cursor: pointer;
+    }
+    .red-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: inline-block; }
+
+    /* Gate / Auth */
+    .gate {
+      position: fixed; inset: 0; background: var(--bg); z-index: 200;
+      display: flex; align-items: center; justify-content: center; padding: 18px;
+    }
+    .gate-card {
+      width: 100%; max-width: 390px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 18px; padding: 24px 20px; text-align: center;
+    }
+    .logo-text {
+      font-size: 26px; font-weight: 800;
+      background: var(--ring); -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .input-box {
+      width: 100%; background: var(--card); border: 1px solid var(--border);
+      color: var(--text); padding: 10px 12px; border-radius: 12px; font-size: 14px; outline: none;
+    }
+    .btn-pri {
+      width: 100%; background: var(--primary); color: #fff; border: none;
+      padding: 11px; border-radius: 12px; font-weight: 700; font-size: 14px; cursor: pointer;
+    }
+    .btn-dark {
+      background: var(--pill); color: var(--text); border: none;
+      padding: 9px 12px; border-radius: 10px; font-weight: 600; font-size: 13.5px; cursor: pointer;
+    }
+    .btn-danger {
+      background: rgba(255,48,64,0.14); color: var(--accent); border: 1px solid rgba(255,48,64,0.3);
+      padding: 9px 12px; border-radius: 10px; font-weight: 700; font-size: 13.5px; cursor: pointer; width: 100%;
+    }
+    .error { color: var(--accent); font-size: 12.5px; min-height: 18px; }
+
+    /* Empty State */
+    .empty-state { text-align: center; padding: 48px 24px; color: var(--muted); }
+    .empty-state h4 { color: var(--text); margin: 12px 0 6px; font-size: 16px; }
+    .empty-state p { margin: 0; font-size: 13px; line-height: 1.5; }
+
+    /* Search Pill */
+    .search-row { padding: 8px 14px; display: flex; align-items: center; gap: 10px; }
+    .search-pill {
+      flex: 1; background: var(--pill); border-radius: 99px;
+      padding: 8px 14px; display: flex; align-items: center; gap: 8px;
+    }
+    .search-pill input {
+      flex: 1; background: none; border: none; color: var(--text); font-size: 14px; outline: none;
+    }
+
+    /* Home */
+    .stories-bar {
+      display: flex; gap: 12px; overflow-x: auto; padding: 10px 14px 12px;
+      border-bottom: 1px solid var(--border); scrollbar-width: none;
+    }
+    .stories-bar::-webkit-scrollbar { display: none; }
+    .story-item { display: flex; flex-direction: column; align-items: center; gap: 5px; flex-shrink: 0; width: 68px; cursor: pointer; }
+    .story-ring {
+      width: 64px; height: 64px; border-radius: 50%; padding: 2.5px;
+      background: var(--ring); display: flex; align-items: center; justify-content: center;
+      position: relative;
+    }
+    .story-ring.seen { background: var(--border); }
+    .story-ring img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 2.5px solid var(--bg); }
+    .story-plus {
+      position: absolute; bottom: 0; left: 0;
+      width: 22px; height: 22px; border-radius: 50%; background: var(--primary); color: #fff;
+      border: 2px solid var(--bg); display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 14px;
+    }
+    .story-label { font-size: 11px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 66px; }
+
+    .feed-post { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+    .feed-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; }
+    .feed-media { width: 100%; max-height: 500px; object-fit: cover; display: block; background: #000; }
+    .feed-actions { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px 4px; }
+    .feed-body { padding: 0 12px; font-size: 13.5px; line-height: 1.45; }
+
+    /* Reels */
+    .reels-screen {
+      position: fixed; inset: 0; max-width: 480px; margin: 0 auto;
+      background: #000; z-index: 25; overflow-y: scroll; scroll-snap-type: y mandatory;
+    }
+    .reel-top-nav {
+      position: fixed; top: 0; left: 0; right: 0; max-width: 480px; margin: 0 auto; z-index: 35;
+      padding: 14px 14px 10px;
+      display: flex; align-items: center; justify-content: space-between;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.65), transparent);
+    }
+    .reel-tabs { display: flex; align-items: center; gap: 18px; font-size: 18px; font-weight: 700; color: rgba(255,255,255,0.65); }
+    .reel-tabs button {
+      background: none; border: none; color: inherit; font-size: 18px; font-weight: 700; cursor: pointer;
+      padding: 4px 2px; border-bottom: 2px solid transparent;
+    }
+    .reel-tabs button.active { color: #fff; border-bottom-color: #fff; }
+    .reel-card {
+      position: relative; width: 100%; height: 100vh; scroll-snap-align: start;
+      background: #000; overflow: hidden;
+    }
+    .reel-media { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .reel-side-actions {
+      position: absolute; left: 12px; bottom: 104px; z-index: 10;
+      display: flex; flex-direction: column; align-items: center; gap: 15px; color: #fff;
+      text-shadow: 0 1px 6px rgba(0,0,0,0.85);
+    }
+    .reel-action-item { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+    .reel-bottom-info {
+      position: absolute; right: 14px; left: 72px; bottom: 92px; z-index: 10; color: #fff;
+      text-shadow: 0 1px 8px rgba(0,0,0,0.9);
+    }
+    .reel-author-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .reel-author-row img { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; object-fit: cover; }
+    .reel-follow-btn {
+      background: rgba(255,255,255,0.18); backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.65); color: #fff;
+      padding: 4px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+    }
+    .reel-follow-btn.following { background: rgba(0,149,246,0.85); border-color: var(--primary); }
+
+    /* Messages */
+    .dm-filters { display: flex; gap: 8px; padding: 6px 14px 12px; overflow-x: auto; scrollbar-width: none; }
+    .dm-chip {
+      background: var(--pill); color: var(--text); border: none;
+      padding: 7px 14px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; cursor: pointer;
+    }
+    .dm-chip.active { background: var(--primary); color: #fff; }
+    .dm-row {
+      display: flex; align-items: center; gap: 12px; padding: 10px 14px; cursor: pointer;
+      border-bottom: 1px solid rgba(255,255,255,0.03);
+    }
+    .dm-row:active { background: var(--surface); }
+    .dm-avatar { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; background: var(--card); flex-shrink: 0; }
+    .dm-info { flex: 1; min-width: 0; }
+    .dm-name { font-size: 14.5px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+    .dm-preview { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .dm-preview.unread { color: var(--text); font-weight: 700; }
+    .blue-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); flex-shrink: 0; }
+
+    /* Explore */
+    .ig-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+    .grid-tile { position: relative; aspect-ratio: 3/4; background: var(--card); overflow: hidden; cursor: pointer; }
+    .grid-tile img, .grid-tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .tile-views {
+      position: absolute; bottom: 6px; right: 6px; color: #fff; font-size: 11.5px; font-weight: 700;
+      display: flex; align-items: center; gap: 3px; text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+    }
+
+    /* Profile */
+    .prof-header-row { padding: 16px 16px 10px; display: flex; align-items: center; gap: 18px; }
+    .prof-avatar-col { position: relative; width: 86px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; }
+    .prof-avatar-img { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; border: 2px solid var(--border); background: var(--card); }
+    .prof-add-plus {
+      position: absolute; bottom: 0; left: 0;
+      width: 24px; height: 24px; border-radius: 50%; background: var(--text); color: var(--bg);
+      border: 2.5px solid var(--bg); display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 16px; cursor: pointer;
+    }
+    .prof-stats-col { flex: 1; }
+    .prof-display-name { font-size: 15.5px; font-weight: 700; margin-bottom: 10px; }
+    .prof-stats-grid { display: flex; justify-content: flex-start; gap: 24px; text-align: right; }
+    .prof-stat-num { font-size: 17px; font-weight: 700; }
+    .prof-stat-lbl { font-size: 12.5px; color: var(--text); }
+    .prof-bio-area { padding: 2px 16px 12px; }
+    .prof-bio-text { font-size: 13.5px; line-height: 1.45; }
+    .prof-actions-row { display: flex; gap: 8px; padding: 0 16px 12px; }
+    .prof-actions-row .btn-dark { flex: 1; text-align: center; }
+    .prof-tabs { display: flex; border-bottom: 1px solid var(--border); margin-top: 4px; }
+    .prof-tab-btn {
+      flex: 1; background: none; border: none; color: var(--muted);
+      padding: 11px 0; border-bottom: 2px solid transparent; cursor: pointer;
+      display: flex; justify-content: center;
+    }
+    .prof-tab-btn.active { color: var(--text); border-bottom-color: var(--text); }
+
+    /* Bottom Nav */
+    .floating-nav-wrap {
+      position: fixed; bottom: 12px; left: 0; right: 0; z-index: 60;
+      display: flex; justify-content: center; pointer-events: none;
+    }
+    .floating-nav {
+      pointer-events: auto;
+      width: calc(100% - 28px); max-width: 440px; height: 58px;
+      background: rgba(20, 24, 32, 0.94);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 99px;
+      display: flex; align-items: center; justify-content: space-around;
+      padding: 0 8px;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.55);
+    }
+    .fnav-btn {
+      background: none; border: none; color: var(--text);
+      width: 56px; height: 42px; border-radius: 99px;
+      display: flex; align-items: center; justify-content: center;
+      position: relative; cursor: pointer;
+    }
+    .fnav-btn.active { background: rgba(255,255,255,0.14); }
+    .fnav-avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; border: 2px solid transparent; }
+    .fnav-btn.active .fnav-avatar { border-color: var(--text); }
+    .nav-badge {
+      position: absolute; top: 3px; left: 10px;
+      background: var(--accent); color: #fff; font-size: 10px; font-weight: 800;
+      min-width: 17px; height: 17px; border-radius: 99px;
+      display: flex; align-items: center; justify-content: center; padding: 0 4px;
+    }
+
+    /* Modals */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 120;
+      display: flex; align-items: flex-end; justify-content: center;
+    }
+    .modal-sheet {
+      width: 100%; max-width: 480px; background: var(--surface);
+      border-top: 1px solid var(--border); border-radius: 22px 22px 0 0;
+      padding: 16px 16px 26px; max-height: 85vh; overflow-y: auto;
+    }
+    .sheet-handle { width: 40px; height: 4px; background: var(--border); border-radius: 99px; margin: 0 auto 14px; }
+    .sheet-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 10px; border-radius: 12px; background: var(--card); margin-bottom: 8px; cursor: pointer;
+    }
+    .qr-box {
+      background: #fff; padding: 16px; border-radius: 18px;
+      display: inline-flex; align-items: center; justify-content: center; margin: 12px auto;
+    }
+    .chat-messages {
+      display: flex; flex-direction: column; gap: 8px; max-height: 46vh; overflow-y: auto; padding: 8px 0;
+    }
+    .msg-bubble { max-width: 78%; padding: 9px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.4; }
+    .msg-me { align-self: flex-start; background: var(--primary); color: #fff; border-bottom-right-radius: 4px; }
+    .msg-other { align-self: flex-end; background: var(--card); color: var(--text); border-bottom-left-radius: 4px; }
+  </style>
+</head>
+<body>
+
+  <!-- بوابة الدخول عبر Google فقط -->
+  <div id="authGate" class="gate">
+    <div class="gate-card">
+      <div style="margin-bottom:10px;">
+        <span class="logo-text">إنستكراس</span>
+      </div>
+
+      <div id="authStep1">
+        <p style="font-size:13px;color:var(--muted);margin:0 0 14px;line-height:1.5;">
+          المتابعة عبر حساب Google فقط للوصول إلى إنستكراس.
+        </p>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <button id="googleAuthBtn" class="btn-pri" style="background:#fff;color:#111;display:flex;align-items:center;justify-content:center;gap:10px;" onclick="signInWithGoogle()">
+            <svg width="20" height="20" viewBox="0 0 24 24">
+              <path fill="#4285F4" d="M23.49 12.27c0-.78-.07-1.54-.2-2.27H12v4.51h6.47c-.28 1.5-1.12 2.77-2.39 3.62v3.01h3.87c2.26-2.08 3.54-5.15 3.54-8.87z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.94-2.91l-3.87-3.01c-1.08.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.1C3.25 21.31 7.31 24 12 24z"/>
+              <path fill="#FBBC05" d="M5.27 15.27A7.19 7.19 0 0 1 4.9 12c0-1.13.2-2.23.37-3.27V5.63H1.27A11.98 11.98 0 0 0 0 12c0 1.93.46 3.76 1.27 5.37l4-2.1z"/>
+              <path fill="#EA4335" d="M12 4.75c1.76 0 3.35.61 4.6 1.8l3.45-3.45C17.94 1.19 15.24 0 12 0 7.31 0 3.25 2.69 1.27 6.63l4 3.1c.95-2.85 3.6-4.96 6.73-4.96z"/>
+            </svg>
+            <span>المتابعة باستخدام Google</span>
+          </button>
+          <button id="cancelAddAccountBtn" class="btn-dark hidden" onclick="cancelAddAccount()">إلغاء والعودة لحسابي</button>
+          <div id="authError1" class="error"></div>
+        </div>
+      </div>
+
+      <div id="authStep3" class="hidden">
+        <h3 style="margin:0 0 6px;font-size:16px;">إكمال الملف الشخصي</h3>
+        <p style="font-size:12.5px;color:var(--muted);margin:0 0 14px;">
+          أكّد عمرك (+18) واختر اسمك ويوزرنيم غير مستخدم.
+        </p>
+        <div style="text-align:right;display:flex;flex-direction:column;gap:10px;">
+          <input id="setupDisplayName" class="input-box" type="text" placeholder="الاسم الكامل" />
+          <input id="setupUsername" class="input-box" type="text" placeholder="اليوزرنيم (إنجليزي بدون مسافات)" oninput="this.value=this.value.replace(/\s/g,'').toLowerCase()" />
+          <div>
+            <label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px;">تاريخ الميلاد (+18)</label>
+            <input id="setupDob" class="input-box" type="date" />
+          </div>
+          <label style="display:flex;gap:8px;align-items:center;font-size:12px;">
+            <input id="setupAgree" type="checkbox" style="width:16px;height:16px;" />
+            أقرّ بأن عمري 18 سنة أو أكثر وأوافق على دخول المنصة.
+          </label>
+          <button class="btn-pri" onclick="completeSignupStep3()">إنشاء الحساب والدخول</button>
+          <div id="authError3" class="error"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+
+    <!-- 1. الرئيسية -->
+    <section id="screenHome" class="hidden">
+      <header class="top-bar">
+        <span class="logo-text" style="font-size:22px;">إنستكراس</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button class="icon-btn" title="منشور جديد" onclick="openCreateModal()">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </button>
+        </div>
+      </header>
+      <div id="storiesBar" class="stories-bar"></div>
+      <div id="homeFeed"></div>
+    </section>
+
+    <!-- 2. الريلز -->
+    <section id="screenReels" class="reels-screen hidden">
+      <div class="reel-top-nav">
+        <button class="icon-btn" style="color:#fff;" onclick="openCreateModal()">
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+        </button>
+        <div class="reel-tabs">
+          <button id="reelTabForYou" class="active" onclick="setReelsTab('foryou')">ريلزات</button>
+          <button id="reelTabFriends" onclick="setReelsTab('friends')">الأصدقاء</button>
+        </div>
+        <span style="width:25px;"></span>
+      </div>
+      <div id="reelsContainer"></div>
+    </section>
+
+    <!-- 3. الرسائل -->
+    <section id="screenMessages" class="hidden">
+      <header class="top-bar">
+        <button class="icon-btn" title="محادثة جديدة" onclick="openNewChatModal()">
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+          </svg>
+        </button>
+        <div class="top-username" onclick="openAccountSwitcher()">
+          <span id="msgTopUsername">حسابي</span>
+          <span class="red-dot"></span>
+        </div>
+        <span style="width:32px;"></span>
+      </header>
+      <div class="search-row">
+        <div class="search-pill">
+          <input id="dmSearchInput" type="text" placeholder="ابحث في الرسائل..." oninput="renderMessages()" />
+        </div>
+      </div>
+      <div class="dm-filters">
+        <button class="dm-chip active" data-filter="all" onclick="setDmFilter('all', this)">الكل</button>
+        <button class="dm-chip" data-filter="unread" onclick="setDmFilter('unread', this)">غير مقروء</button>
+        <button class="dm-chip" data-filter="friends" onclick="setDmFilter('friends', this)">الأصدقاء</button>
+      </div>
+      <div id="dmList"></div>
+    </section>
+
+    <!-- 4. الاستكشاف -->
+    <section id="screenExplore" class="hidden">
+      <div class="search-row" style="padding-top:12px;">
+        <div class="search-pill">
+          <input id="exploreSearchInput" type="text" placeholder="ابحث عن منشورات أو يوزرنيم..." oninput="renderExplore()" />
+        </div>
+      </div>
+      <div id="exploreGrid" class="ig-grid"></div>
+    </section>
+
+    <!-- 5. الملف الشخصي -->
+    <section id="screenProfile" class="hidden">
+      <header class="top-bar">
+        <div class="top-username" onclick="openAccountSwitcher()">
+          <span id="profTopUsername">username</span>
+          <span class="red-dot"></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <button class="icon-btn" title="إنشاء" onclick="openCreateModal()">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </button>
+          <button class="icon-btn" title="القائمة" onclick="openProfileMenu()">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="prof-header-row">
+        <div class="prof-avatar-col">
+          <img id="profAvatarImg" class="prof-avatar-img" src="" alt="avatar" />
+          <button class="prof-add-plus" title="إضافة ستوري" onclick="openCreateModal('story')">+</button>
+        </div>
+        <div class="prof-stats-col">
+          <div id="profDisplayName" class="prof-display-name">الاسم</div>
+          <div class="prof-stats-grid">
+            <div>
+              <div id="profPostsCount" class="prof-stat-num">0</div>
+              <div class="prof-stat-lbl">منشورات</div>
+            </div>
+            <div>
+              <div id="profFriendsCount" class="prof-stat-num">0</div>
+              <div class="prof-stat-lbl">أصدقاء</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="prof-bio-area">
+        <div id="profBioText" class="prof-bio-text"></div>
+      </div>
+
+      <div class="prof-actions-row">
+        <button class="btn-dark" onclick="openEditProfileModal()">تعديل الملف</button>
+        <button class="btn-dark" onclick="openQrModal()">مشاركة QR</button>
+      </div>
+
+      <div class="prof-tabs">
+        <button id="profTabPosts" class="prof-tab-btn active" onclick="setProfileTab('posts')">منشوراتي</button>
+        <button id="profTabSaved" class="prof-tab-btn" onclick="setProfileTab('saved')">المحفوظات</button>
+      </div>
+      <div id="profileGrid" class="ig-grid"></div>
+    </section>
+
+    <!-- شريط التنقل السفلي -->
+    <nav id="bottomNav" class="floating-nav-wrap hidden">
+      <div class="floating-nav">
+        <button class="fnav-btn active" data-screen="home" onclick="switchScreen('home')" title="الرئيسية">🏠</button>
+        <button class="fnav-btn" data-screen="reels" onclick="switchScreen('reels')" title="الريلز">🎬</button>
+        <button class="fnav-btn" data-screen="messages" onclick="switchScreen('messages')" title="الرسائل">
+          💬
+          <span id="navUnreadBadge" class="nav-badge hidden">0</span>
+        </button>
+        <button class="fnav-btn" data-screen="explore" onclick="switchScreen('explore')" title="الاستكشاف">🔎</button>
+        <button class="fnav-btn" data-screen="profile" onclick="switchScreen('profile')" title="حسابي">
+          <img id="navAvatarImg" class="fnav-avatar" src="" alt="me" />
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- نافذة منبثقة عامة -->
+  <div id="modalBg" class="modal-bg hidden" onclick="closeModalOnBg(event)">
+    <div id="modalSheet" class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div id="modalContent"></div>
+    </div>
+  </div>
+
+  <script>
+    // ====== إعدادات Supabase ======
+    const SUPABASE_URL = 'https://blvclrblgunpndohjvek.supabase.co';
+    const SUPABASE_ANON_KEY = 'Sb_publishable_DSG8A7wDTkAhRQgbjtlUTA_kKlWSwlr';
+
+    let sb = null;
+    if (window.supabase && SUPABASE_URL.startsWith('https://') && !SUPABASE_ANON_KEY.startsWith('YOUR_')) {
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+      });
+    }
+
+    const DEFAULT_AVATAR = 'https://api.dicebear.com/7.x/thumbs/svg?seed=instacras';
+    const state = {
+      user: null,
+      profile: null,
+      posts: [],
+      stories: [],
+      messages: [],
+      friends: [],
+      savedIds: new Set(),
+      likedIds: new Set(),
+      screen: 'home',
+      reelsTab: 'foryou',
+      dmFilter: 'all',
+      profTab: 'posts',
+      addingAccount: false
+    };
+
+    function escapeHtml(str = '') {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getRedirectUrl() {
+      const base = window.location.origin + window.location.pathname;
+      return base.endsWith('/') ? base : base.replace(/[^/]*$/, '');
+    }
+
+    // ====== تسجيل الدخول عبر Google فقط ======
+    async function signInWithGoogle() {
+      const errEl = document.getElementById('authError1');
+      errEl.textContent = '';
+
+      if (!sb) {
+        errEl.textContent = 'يرجى ضبط SUPABASE_URL و SUPABASE_ANON_KEY داخل الملف أولاً.';
+        return;
+      }
+
+      const { error } = await sb.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: getRedirectUrl() }
+      });
+
+      if (error) {
+        errEl.textContent = 'تعذر بدء تسجيل الدخول عبر Google: ' + error.message;
+      }
+    }
+
+    async function signOut() {
+      if (sb) await sb.auth.signOut();
+      state.user = null;
+      state.profile = null;
+      closeModal();
+      showAuthGate();
+    }
+
+    function showAuthGate() {
+      document.getElementById('authGate').classList.remove('hidden');
+      document.getElementById('bottomNav').classList.add('hidden');
+      document.getElementById('authStep1').classList.remove('hidden');
+      document.getElementById('authStep3').classList.add('hidden');
+    }
+
+    function openAccountSwitcher() {
+      state.addingAccount = true;
+      document.getElementById('cancelAddAccountBtn').classList.remove('hidden');
+      showAuthGate();
+    }
+
+    function cancelAddAccount() {
+      state.addingAccount = false;
+      document.getElementById('authGate').classList.add('hidden');
+      document.getElementById('bottomNav').classList.remove('hidden');
+      switchScreen(state.screen);
+    }
+
+    // ====== تحميل البيانات من Supabase ======
+    async function initApp() {
+      if (!sb) {
+        showAuthGate();
+        return;
+      }
+
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session?.user) {
+        showAuthGate();
+        return;
+      }
+
+      await handleAuthenticatedUser(session.user);
+
+      sb.auth.onAuthStateChange(async (_event, nextSession) => {
+        if (nextSession?.user) {
+          await handleAuthenticatedUser(nextSession.user);
+        } else {
+          showAuthGate();
+        }
+      });
+    }
+
+    async function handleAuthenticatedUser(user) {
+      state.user = user;
+      const { data: prof } = await sb
+        .from('profiles')
+        .select('*')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (!prof || !prof.username) {
+        document.getElementById('authGate').classList.remove('hidden');
+        document.getElementById('authStep1').classList.add('hidden');
+        document.getElementById('authStep3').classList.remove('hidden');
+        document.getElementById('setupDisplayName').value = user.user_metadata?.full_name || '';
+        return;
+      }
+
+      state.profile = prof;
+      document.getElementById('authGate').classList.add('hidden');
+      document.getElementById('bottomNav').classList.remove('hidden');
+
+      await loadAllData();
+      syncProfileUi();
+      switchScreen(state.screen || 'home');
+    }
+
+    async function completeSignupStep3() {
+      const errEl = document.getElementById('authError3');
+      errEl.textContent = '';
+
+      const displayName = document.getElementById('setupDisplayName').value.trim();
+      const username = document.getElementById('setupUsername').value.trim().toLowerCase();
+      const dob = document.getElementById('setupDob').value;
+      const agree = document.getElementById('setupAgree').checked;
+
+      if (!displayName || !username || !dob || !agree) {
+        errEl.textContent = 'أكمل جميع الحقول ووافق على الشروط.';
+        return;
+      }
+
+      const age = (Date.now() - new Date(dob).getTime()) / (1000 * 60 * 60 * 24 * 365.25);
+      if (age < 18) {
+        errEl.textContent = 'يجب أن يكون العمر 18 سنة أو أكثر.';
+        return;
+      }
+
+      const { error } = await sb.from('profiles').upsert({
+        id: state.user.id,
+        display_name: displayName,
+        username,
+        avatar_url: state.user.user_metadata?.avatar_url || DEFAULT_AVATAR,
+        bio: ''
+      });
+
+      if (error) {
+        errEl.textContent = 'تعذر حفظ الملف الشخصي (قد يكون اليوزرنيم مستخدماً).';
+        return;
+      }
+
+      await handleAuthenticatedUser(state.user);
+    }
+
+    async function loadAllData() {
+      const [postsRes, storiesRes, msgsRes, friendsRes, savedRes] = await Promise.all([
+        sb.from('posts').select('*, profiles(username, display_name, avatar_url)').order('created_at', { ascending: false }).limit(60),
+        sb.from('stories').select('*, profiles(username, avatar_url)').order('created_at', { ascending: false }).limit(30),
+        sb.from('messages').select('*').or(`sender_id.eq.${state.user.id},receiver_id.eq.${state.user.id}`).order('created_at', { ascending: false }).limit(100),
+        sb.from('friends').select('friend_id').eq('user_id', state.user.id),
+        sb.from('saved_posts').select('post_id').eq('user_id', state.user.id)
+      ]);
+
+      state.posts = postsRes.data || [];
+      state.stories = storiesRes.data || [];
+      state.messages = msgsRes.data || [];
+      state.friends = (friendsRes.data || []).map(r => r.friend_id);
+      state.savedIds = new Set((savedRes.data || []).map(r => r.post_id));
+    }
+
+    function syncProfileUi() {
+      const p = state.profile;
+      const avatar = p?.avatar_url || DEFAULT_AVATAR;
+      document.getElementById('profTopUsername').textContent = p?.username || 'user';
+      document.getElementById('msgTopUsername').textContent = p?.username || 'user';
+      document.getElementById('profDisplayName').textContent = p?.display_name || 'مستخدم';
+      document.getElementById('profBioText').textContent = p?.bio || '';
+      document.getElementById('profAvatarImg').src = avatar;
+      document.getElementById('navAvatarImg').src = avatar;
+
+      const myPostsCount = state.posts.filter(post => post.user_id === state.user.id).length;
+      document.getElementById('profPostsCount').textContent = String(myPostsCount);
+      document.getElementById('profFriendsCount').textContent = String(state.friends.length);
+
+      const unread = state.messages.filter(m => m.receiver_id === state.user.id && !m.read_at).length;
+      const badge = document.getElementById('navUnreadBadge');
+      badge.textContent = String(unread);
+      badge.classList.toggle('hidden', unread === 0);
+    }
+
+    // ====== التنقل بين الشاشات ======
+    function switchScreen(name) {
+      state.screen = name;
+      ['home', 'reels', 'messages', 'explore', 'profile'].forEach(s => {
+        const el = document.getElementById('screen' + s[0].toUpperCase() + s.slice(1));
+        if (el) el.classList.toggle('hidden', s !== name);
+      });
+      document.querySelectorAll('.fnav-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.screen === name);
+      });
+
+      if (name === 'home') renderHome();
+      if (name === 'reels') renderReels();
+      if (name === 'messages') renderMessages();
+      if (name === 'explore') renderExplore();
+      if (name === 'profile') renderProfile();
+    }
+
+    // ====== الرئيسية ======
+    function renderHome() {
+      const bar = document.getElementById('storiesBar');
+      const meAvatar = state.profile?.avatar_url || DEFAULT_AVATAR;
+
+      let storiesHtml = `
+        <div class="story-item" onclick="openCreateModal('story')">
+          <div class="story-ring seen">
+            <img src="${escapeHtml(meAvatar)}" alt="story" />
+            <span class="story-plus">+</span>
+          </div>
+          <span class="story-label">قصتك</span>
+        </div>
+      `;
+
+      state.stories.forEach(st => {
+        storiesHtml += `
+          <div class="story-item" onclick="viewStory('${escapeHtml(st.media_url)}', '${escapeHtml(st.profiles?.username || '')}')">
+            <div class="story-ring">
+              <img src="${escapeHtml(st.profiles?.avatar_url || DEFAULT_AVATAR)}" alt="story" />
+            </div>
+            <span class="story-label">${escapeHtml(st.profiles?.username || 'مستخدم')}</span>
+          </div>
+        `;
+      });
+      bar.innerHTML = storiesHtml;
+
+      const feed = document.getElementById('homeFeed');
+      const imagePosts = state.posts.filter(p => p.media_type !== 'video');
+      if (!imagePosts.length) {
+        feed.innerHTML = `<div class="empty-state"><h4>لا توجد منشورات بعد</h4><p>اضغط + لإضافة أول منشور في إنستكراس.</p></div>`;
+        return;
+      }
+
+      feed.innerHTML = imagePosts.map(p => {
+        const isSaved = state.savedIds.has(p.id);
+        return `
+          <article class="feed-post">
+            <div class="feed-head">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <img src="${escapeHtml(p.profiles?.avatar_url || DEFAULT_AVATAR)}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;" />
+                <strong>${escapeHtml(p.profiles?.username || 'مستخدم')}</strong>
+              </div>
+            </div>
+            ${p.media_url ? `<img class="feed-media" src="${escapeHtml(p.media_url)}" alt="post" />` : ''}
+            <div class="feed-actions">
+              <button class="icon-btn" onclick="toggleLike('${escapeHtml(p.id)}')">❤️</button>
+              <button class="icon-btn" onclick="toggleSave('${escapeHtml(p.id)}')">${isSaved ? '🔖' : '📑'}</button>
+            </div>
+            <div class="feed-body">${escapeHtml(p.caption || '')}</div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    // ====== الريلز ======
+    function setReelsTab(tab) {
+      state.reelsTab = tab;
+      document.getElementById('reelTabForYou').classList.toggle('active', tab === 'foryou');
+      document.getElementById('reelTabFriends').classList.toggle('active', tab === 'friends');
+      renderReels();
+    }
+
+    function renderReels() {
+      const container = document.getElementById('reelsContainer');
+      let list = state.posts.filter(p => p.media_type === 'video');
+      if (state.reelsTab === 'friends') {
+        list = list.filter(p => state.friends.includes(p.user_id));
+      }
+
+      if (!list.length) {
+        container.innerHTML = `<div class="empty-state" style="padding-top:140px;"><h4>لا توجد ريلزات هنا</h4><p>أضف مقطع فيديو من زر +.</p></div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(r => {
+        const isFriend = state.friends.includes(r.user_id);
+        return `
+          <div class="reel-card">
+            <video class="reel-media" src="${escapeHtml(r.media_url)}" playsinline loop muted autoplay controls></video>
+            <div class="reel-side-actions">
+              <div class="reel-action-item" onclick="toggleLike('${escapeHtml(r.id)}')">❤️</div>
+              <div class="reel-action-item" onclick="toggleSave('${escapeHtml(r.id)}')">🔖</div>
+            </div>
+            <div class="reel-bottom-info">
+              <div class="reel-author-row">
+                <img src="${escapeHtml(r.profiles?.avatar_url || DEFAULT_AVATAR)}" />
+                <strong>${escapeHtml(r.profiles?.username || 'مستخدم')}</strong>
+                ${r.user_id !== state.user.id ? `<button class="reel-follow-btn ${isFriend ? 'following' : ''}" onclick="toggleFriend('${escapeHtml(r.user_id)}')">${isFriend ? 'صديق' : 'إضافة'}</button>` : ''}
+              </div>
+              <div style="font-size:13.5px;">${escapeHtml(r.caption || '')}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ====== الرسائل ======
+    function setDmFilter(filter, btn) {
+      state.dmFilter = filter;
+      document.querySelectorAll('.dm-chip').forEach(c => c.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderMessages();
+    }
+
+    function renderMessages() {
+      const q = (document.getElementById('dmSearchInput')?.value || '').trim().toLowerCase();
+      const map = new Map();
+
+      state.messages.forEach(m => {
+        const peerId = m.sender_id === state.user.id ? m.receiver_id : m.sender_id;
+        if (!map.has(peerId)) map.set(peerId, m);
+      });
+
+      let rows = Array.from(map.entries()).map(([peerId, lastMsg]) => ({ peerId, lastMsg }));
+      if (state.dmFilter === 'unread') {
+        rows = rows.filter(r => r.lastMsg.receiver_id === state.user.id && !r.lastMsg.read_at);
+      } else if (state.dmFilter === 'friends') {
+        rows = rows.filter(r => state.friends.includes(r.peerId));
+      }
+      if (q) {
+        rows = rows.filter(r => (r.lastMsg.body || '').toLowerCase().includes(q) || r.peerId.toLowerCase().includes(q));
+      }
+
+      const listEl = document.getElementById('dmList');
+      if (!rows.length) {
+        listEl.innerHTML = `<div class="empty-state"><h4>لا توجد رسائل</h4><p>ابدأ محادثة جديدة من أيقونة القلم في الأعلى.</p></div>`;
+        return;
+      }
+
+      listEl.innerHTML = rows.map(r => {
+        const unread = r.lastMsg.receiver_id === state.user.id && !r.lastMsg.read_at;
+        return `
+          <div class="dm-row" onclick="openChatModal('${escapeHtml(r.peerId)}')">
+            <img class="dm-avatar" src="${escapeHtml(DEFAULT_AVATAR)}" />
+            <div class="dm-info">
+              <div class="dm-name">${escapeHtml(r.peerId.slice(0, 8))} ${unread ? '<span class="blue-dot"></span>' : ''}</div>
+              <div class="dm-preview ${unread ? 'unread' : ''}">${escapeHtml(r.lastMsg.body || '')}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ====== الاستكشاف ======
+    function renderExplore() {
+      const q = (document.getElementById('exploreSearchInput')?.value || '').trim().toLowerCase();
+      const filtered = state.posts.filter(p =>
+        !q ||
+        (p.caption || '').toLowerCase().includes(q) ||
+        (p.profiles?.username || '').toLowerCase().includes(q)
+      );
+
+      const grid = document.getElementById('exploreGrid');
+      if (!filtered.length) {
+        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h4>لا توجد نتائج</h4></div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(p => `
+        <div class="grid-tile" onclick="openPostModal('${escapeHtml(p.id)}')">
+          ${p.media_type === 'video'
+            ? `<video src="${escapeHtml(p.media_url)}" muted></video><span class="tile-views">▶</span>`
+            : `<img src="${escapeHtml(p.media_url)}" alt="item" />`}
+        </div>
+      `).join('');
+    }
+
+    // ====== الملف الشخصي ======
+    function setProfileTab(tab) {
+      state.profTab = tab;
+      document.getElementById('profTabPosts').classList.toggle('active', tab === 'posts');
+      document.getElementById('profTabSaved').classList.toggle('active', tab === 'saved');
+      renderProfile();
+    }
+
+    function renderProfile() {
+      const items = state.profTab === 'saved'
+        ? state.posts.filter(p => state.savedIds.has(p.id))
+        : state.posts.filter(p => p.user_id === state.user.id);
+
+      const grid = document.getElementById('profileGrid');
+      if (!items.length) {
+        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h4>لا توجد عناصر</h4></div>`;
+        return;
+      }
+
+      grid.innerHTML = items.map(p => `
+        <div class="grid-tile" onclick="openPostModal('${escapeHtml(p.id)}')">
+          ${p.media_type === 'video'
+            ? `<video src="${escapeHtml(p.media_url)}" muted></video>`
+            : `<img src="${escapeHtml(p.media_url)}" alt="post" />`}
+        </div>
+      `).join('');
+    }
+
+    // ====== التفاعلات ======
+    async function toggleLike(postId) {
+      if (state.likedIds.has(postId)) state.likedIds.delete(postId);
+      else state.likedIds.add(postId);
+    }
+
+    async function toggleSave(postId) {
+      if (state.savedIds.has(postId)) {
+        state.savedIds.delete(postId);
+        await sb.from('saved_posts').delete().eq('user_id', state.user.id).eq('post_id', postId);
+      } else {
+        state.savedIds.add(postId);
+        await sb.from('saved_posts').insert({ user_id: state.user.id, post_id: postId });
+      }
+      if (state.screen === 'home') renderHome();
+      if (state.screen === 'profile') renderProfile();
+    }
+
+    async function toggleFriend(targetUserId) {
+      if (state.friends.includes(targetUserId)) {
+        state.friends = state.friends.filter(id => id !== targetUserId);
+        await sb.from('friends').delete().eq('user_id', state.user.id).eq('friend_id', targetUserId);
+      } else {
+        state.friends.push(targetUserId);
+        await sb.from('friends').insert({ user_id: state.user.id, friend_id: targetUserId });
+      }
+      syncProfileUi();
+      renderReels();
+    }
+
+    // ====== النوافذ المنبثقة ======
+    function openModal(html) {
+      document.getElementById('modalContent').innerHTML = html;
+      document.getElementById('modalBg').classList.remove('hidden');
+    }
+    function closeModal() {
+      document.getElementById('modalBg').classList.add('hidden');
+    }
+    function closeModalOnBg(e) {
+      if (e.target.id === 'modalBg') closeModal();
+    }
+
+    function openCreateModal(presetType = 'image') {
+      openModal(`
+        <h3 style="margin:0 0 10px;">إضافة محتوى جديد</h3>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <select id="newMediaType" class="input-box">
+            <option value="image" ${presetType === 'image' ? 'selected' : ''}>منشور صورة</option>
+            <option value="video" ${presetType === 'video' ? 'selected' : ''}>ريلز فيديو</option>
+            <option value="story" ${presetType === 'story' ? 'selected' : ''}>قصة (ستوري)</option>
+          </select>
+          <input id="newMediaUrl" class="input-box" type="url" placeholder="رابط الصورة أو الفيديو (HTTPS)" />
+          <textarea id="newCaption" class="input-box" rows="3" placeholder="اكتب وصفاً..."></textarea>
+          <button class="btn-pri" onclick="submitNewPost()">نشر</button>
+        </div>
+      `);
+    }
+
+    async function submitNewPost() {
+      const mediaType = document.getElementById('newMediaType').value;
+      const mediaUrl = document.getElementById('newMediaUrl').value.trim();
+      const caption = document.getElementById('newCaption').value.trim();
+      if (!mediaUrl) return;
+
+      if (mediaType === 'story') {
+        await sb.from('stories').insert({ user_id: state.user.id, media_url: mediaUrl });
+      } else {
+        await sb.from('posts').insert({
+          user_id: state.user.id,
+          media_type: mediaType,
+          media_url: mediaUrl,
+          caption
+        });
+      }
+      closeModal();
+      await loadAllData();
+      syncProfileUi();
+      switchScreen(state.screen);
+    }
+
+    function openEditProfileModal() {
+      openModal(`
+        <h3 style="margin:0 0 10px;">تعديل الملف الشخصي</h3>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <input id="editDisplayName" class="input-box" value="${escapeHtml(state.profile?.display_name || '')}" placeholder="الاسم" />
+          <input id="editAvatarUrl" class="input-box" value="${escapeHtml(state.profile?.avatar_url || '')}" placeholder="رابط الصورة الشخصية" />
+          <textarea id="editBio" class="input-box" rows="3" placeholder="النبذة التعريفية">${escapeHtml(state.profile?.bio || '')}</textarea>
+          <button class="btn-pri" onclick="saveProfileEdit()">حفظ</button>
+        </div>
+      `);
+    }
+
+    async function saveProfileEdit() {
+      const display_name = document.getElementById('editDisplayName').value.trim();
+      const avatar_url = document.getElementById('editAvatarUrl').value.trim() || DEFAULT_AVATAR;
+      const bio = document.getElementById('editBio').value.trim();
+
+      await sb.from('profiles').update({ display_name, avatar_url, bio }).eq('id', state.user.id);
+      state.profile = { ...state.profile, display_name, avatar_url, bio };
+      closeModal();
+      syncProfileUi();
+    }
+
+    function openQrModal() {
+      const payload = JSON.stringify({ app: 'instacras', username: state.profile?.username || '' });
+      openModal(`
+        <div style="text-align:center;">
+          <h3 style="margin:0 0 6px;">@${escapeHtml(state.profile?.username || '')}</h3>
+          <div id="qrContainer" class="qr-box"></div>
+        </div>
+      `);
+      new QRCode(document.getElementById('qrContainer'), { text: payload, width: 180, height: 180 });
+    }
+
+    function openProfileMenu() {
+      openModal(`
+        <div class="sheet-item" onclick="closeModal();openAccountSwitcher()">تبديل / إضافة حساب Google</div>
+        <button class="btn-danger" onclick="signOut()">تسجيل الخروج</button>
+      `);
+    }
+
+    function openNewChatModal() {
+      openModal(`
+        <h3 style="margin:0 0 10px;">محادثة جديدة</h3>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <input id="chatPeerId" class="input-box" placeholder="معرّف المستخدم (UUID)" />
+          <input id="chatFirstMsg" class="input-box" placeholder="اكتب رسالتك..." />
+          <button class="btn-pri" onclick="sendChatFromModal()">إرسال</button>
+        </div>
+      `);
+    }
+
+    async function sendChatFromModal() {
+      const receiverId = document.getElementById('chatPeerId').value.trim();
+      const body = document.getElementById('chatFirstMsg').value.trim();
+      if (!receiverId || !body) return;
+      await sb.from('messages').insert({ sender_id: state.user.id, receiver_id: receiverId, body });
+      closeModal();
+      await loadAllData();
+      renderMessages();
+    }
+
+    function openChatModal(peerId) {
+      const thread = state.messages
+        .filter(m => (m.sender_id === state.user.id && m.receiver_id === peerId) || (m.sender_id === peerId && m.receiver_id === state.user.id))
+        .reverse();
+
+      openModal(`
+        <h3 style="margin:0 0 8px;">المحادثة</h3>
+        <div class="chat-messages">
+          ${thread.map(m => `<div class="msg-bubble ${m.sender_id === state.user.id ? 'msg-me' : 'msg-other'}">${escapeHtml(m.body)}</div>`).join('')}
+        </div>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <input id="replyInput" class="input-box" placeholder="اكتب رداً..." />
+          <button class="btn-pri" style="width:auto;padding:0 16px;" onclick="sendReply('${escapeHtml(peerId)}')">إرسال</button>
+        </div>
+      `);
+    }
+
+    async function sendReply(peerId) {
+      const body = document.getElementById('replyInput').value.trim();
+      if (!body) return;
+      await sb.from('messages').insert({ sender_id: state.user.id, receiver_id: peerId, body });
+      await loadAllData();
+      openChatModal(peerId);
+    }
+
+    function openPostModal(postId) {
+      const p = state.posts.find(item => item.id === postId);
+      if (!p) return;
+      openModal(`
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <strong>@${escapeHtml(p.profiles?.username || 'مستخدم')}</strong>
+          ${p.media_type === 'video'
+            ? `<video src="${escapeHtml(p.media_url)}" controls autoplay style="width:100%;border-radius:12px;"></video>`
+            : `<img src="${escapeHtml(p.media_url)}" style="width:100%;border-radius:12px;" />`}
+          <p style="margin:0;font-size:14px;">${escapeHtml(p.caption || '')}</p>
+        </div>
+      `);
+    }
+
+    function viewStory(url, username) {
+      openModal(`
+        <div style="text-align:center;">
+          <strong style="display:block;margin-bottom:10px;">@${escapeHtml(username)}</strong>
+          <img src="${escapeHtml(url)}" style="width:100%;max-height:60vh;object-fit:contain;border-radius:14px;" />
+        </div>
+      `);
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
